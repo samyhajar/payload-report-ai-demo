@@ -1,0 +1,44 @@
+{
+    "name":  "payload-ai-copilot",
+    "version":  "0.1.0",
+    "private":  true,
+    "type":  "module",
+    "packageManager":  "pnpm@11.10.0",
+    "scripts":  {
+                    "dev":  "next dev --webpack",
+                    "build":  "next build --webpack",
+                    "start":  "next start",
+                    "typecheck":  "tsc --noEmit",
+                    "test":  "vitest run",
+                    "test:integration":  "tsx scripts/integration.ts",
+                    "seed":  "tsx src/seed/seed.ts",
+                    "generate:types":  "payload generate:types",
+                    "generate:importmap":  "payload generate:importmap",
+                    "db:up":  "docker compose up -d",
+                    "test:e2e":  "playwright test"
+                },
+    "dependencies":  {
+                         "@payloadcms/db-postgres":  "3.90.2",
+                         "@payloadcms/next":  "3.90.2",
+                         "@payloadcms/ui":  "3.90.2",
+                         "dotenv":  "^17.0.0",
+                         "graphql":  "^16.11.0",
+                         "next":  "16.3.6",
+                         "payload":  "3.90.2",
+                         "react":  "19.3.0",
+                         "react-dom":  "19.3.0",
+                         "zod":  "^4.0.0"
+                     },
+    "devDependencies":  {
+                            "@playwright/test":  "^1.55.0",
+                            "@tailwindcss/postcss":  "^4.0.0",
+                            "@types/node":  "^24.0.0",
+                            "@types/react":  "^19.0.0",
+                            "@types/react-dom":  "^19.0.0",
+                            "esbuild":  "^0.28.2",
+                            "tailwindcss":  "^4.0.0",
+                            "tsx":  "^4.20.0",
+                            "typescript":  "^5.9.0",
+                            "vitest":  "^4.0.0"
+                        }
+}
