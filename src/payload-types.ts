@@ -74,6 +74,7 @@ export interface Config {
     registrations: Registration;
     tasks: Task;
     products: Product;
+    'ai-reports': AiReport;
     'copilot-actions': CopilotAction;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -89,6 +90,7 @@ export interface Config {
     registrations: RegistrationsSelect<false> | RegistrationsSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
     products: ProductsSelect<false> | ProductsSelect<true>;
+    'ai-reports': AiReportsSelect<false> | AiReportsSelect<true>;
     'copilot-actions': CopilotActionsSelect<false> | CopilotActionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -260,6 +262,94 @@ export interface Product {
   createdAt: string;
 }
 /**
+ * Persistent structured reports generated through the AI Assistant.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-reports".
+ */
+export interface AiReport {
+  id: number;
+  title: string;
+  description?: string | null;
+  status: 'draft' | 'saved' | 'archived';
+  reportType: string;
+  owner: number | User;
+  period?: {
+    from?: string | null;
+    to?: string | null;
+  };
+  comparisonPeriod?: {
+    from?: string | null;
+    to?: string | null;
+  };
+  sourceCollections?:
+    | {
+        collection: string;
+        id?: string | null;
+      }[]
+    | null;
+  metrics?:
+    | {
+        key: string;
+        label: string;
+        unit?: ('count' | 'percent' | 'currency' | 'number') | null;
+        value?: number | null;
+        previousValue?: number | null;
+        changeValue?: number | null;
+        changePercent?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  summary?: string | null;
+  markdown?: string | null;
+  sections?:
+    | {
+        heading: string;
+        markdown?: string | null;
+        structuredData?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  filters?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  structuredData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  configuration?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  generatedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "copilot-actions".
  */
@@ -342,6 +432,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'products';
         value: number | Product;
+      } | null)
+    | ({
+        relationTo: 'ai-reports';
+        value: number | AiReport;
       } | null)
     | ({
         relationTo: 'copilot-actions';
@@ -508,6 +602,63 @@ export interface ProductsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-reports_select".
+ */
+export interface AiReportsSelect<T extends boolean = true> {
+  title?: T;
+  description?: T;
+  status?: T;
+  reportType?: T;
+  owner?: T;
+  period?:
+    | T
+    | {
+        from?: T;
+        to?: T;
+      };
+  comparisonPeriod?:
+    | T
+    | {
+        from?: T;
+        to?: T;
+      };
+  sourceCollections?:
+    | T
+    | {
+        collection?: T;
+        id?: T;
+      };
+  metrics?:
+    | T
+    | {
+        key?: T;
+        label?: T;
+        unit?: T;
+        value?: T;
+        previousValue?: T;
+        changeValue?: T;
+        changePercent?: T;
+        id?: T;
+      };
+  summary?: T;
+  markdown?: T;
+  sections?:
+    | T
+    | {
+        heading?: T;
+        markdown?: T;
+        structuredData?: T;
+        id?: T;
+      };
+  filters?: T;
+  structuredData?: T;
+  configuration?: T;
+  generatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "copilot-actions_select".
  */
 export interface CopilotActionsSelect<T extends boolean = true> {
@@ -600,6 +751,7 @@ export interface AiAssistant {
           | 'registrations'
           | 'tasks'
           | 'products'
+          | 'ai-reports'
           | 'copilot-actions';
         enabled?: boolean | null;
         read?: boolean | null;

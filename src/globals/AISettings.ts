@@ -1,6 +1,7 @@
-import type { CollectionConfig, GlobalConfig } from 'payload'
+import { ValidationError, type CollectionConfig, type GlobalConfig } from 'payload'
 import { adminField, adminOnly } from '../collections/access'
 import { internalCollectionSlugs } from '../collections'
+import { duplicateCollectionSlugs } from '../lib/collectionAccess'
 
 function labelOf(collection: CollectionConfig) {
   const label = collection.labels?.plural
@@ -25,13 +26,25 @@ function defaultAccess(collections: CollectionConfig[]) {
 export function createAISettingsGlobal(collections: CollectionConfig[]): GlobalConfig {
   return {
     slug: 'ai-assistant',
-    label: 'AI Assistant',
+    label: 'Settings',
     admin: {
-      group: 'Plugins',
+      group: 'AI Assistant',
       hidden: ({ user }) => user?.role !== 'admin',
       description: 'Configure the embedded assistant, provider, and its additional data-access restrictions.',
     },
     access: { read: adminOnly, update: adminOnly },
+    hooks: {
+      beforeValidate: [({ data, req }) => {
+        const rows = Array.isArray(data?.collectionAccess) ? data.collectionAccess : []
+        const duplicates = duplicateCollectionSlugs(rows)
+        if (duplicates.length) throw new ValidationError({
+          global: 'ai-assistant',
+          req,
+          errors: [{ path: 'collectionAccess', message: `Each collection can only be configured once. Remove duplicate ${duplicates.join(', ')}.` }],
+        })
+        return data
+      }],
+    },
     fields: [
       {
         type: 'tabs',
@@ -78,7 +91,13 @@ export function createAISettingsGlobal(collections: CollectionConfig[]): GlobalC
                 defaultValue: defaultAccess(collections),
                 admin: { description: 'AI permissions only restrict access. Payload user permissions are always enforced as well.' },
                 fields: [
-                  { name: 'collection', type: 'select', required: true, options: collections.map(collection => ({ label: labelOf(collection), value: collection.slug })) },
+                  {
+                    name: 'collection',
+                    type: 'select',
+                    required: true,
+                    options: collections.map(collection => ({ label: labelOf(collection), value: collection.slug })),
+                    admin: { components: { Field: '/src/components/settings/UniqueCollectionSelect#UniqueCollectionSelect' } },
+                  },
                   { name: 'enabled', type: 'checkbox', defaultValue: false, label: 'AI enabled' },
                   { type: 'row', fields: [
                     { name: 'read', type: 'checkbox', defaultValue: false },

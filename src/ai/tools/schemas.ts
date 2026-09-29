@@ -10,3 +10,6 @@ export const createEventSchema = z.object({ title: text.max(160), description: t
 export const createTaskSchema = z.object({ title: text.max(160), description: z.string().max(5000).optional(), dueDate: instant.optional(), priority: z.enum(['low','medium','high']).optional(), contactId: id.optional(), organizationId: id.optional(), eventId: id.optional() }).strict()
 export const registrationStatisticsSchema = z.object({ from: instant, to: instant, eventId: id.optional() }).strict().refine(v => Date.parse(v.from) < Date.parse(v.to), 'End must be after start.')
 export const generateKPIReportSchema = z.object({ period: periodSchema, comparisonPeriod: periodSchema.optional() }).strict()
+export const modifyReportSchema = z.object({ draftId: z.string().uuid(), title: text.max(160).optional(), description: z.string().trim().max(1000).optional(), removeMetricKeys: z.array(text.max(80)).max(20).optional(), includeTopEvents: z.boolean().optional(), comparisonPeriod: periodSchema.optional() }).strict()
+export const listReportsSchema = z.object({ query: text.optional(), limit: z.number().int().min(1).max(20).default(10) }).strict()
+export const getReportSchema = z.object({ reportId: id }).strict()

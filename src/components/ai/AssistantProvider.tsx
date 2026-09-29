@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { RichCard, type CardData } from './cards'
 import type { ChatEvent } from '../../ai/orchestrator'
+import { Markdown } from '../Markdown'
 
 type Message = { role: 'user' | 'assistant'; content: string; cards?: CardData[]; error?: string }
 type PublicSettings = { enabled: boolean; assistantName: string; organizationName: string; showFloatingButton: boolean; welcomeMessage: string }
@@ -21,6 +22,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [settings, setSettings] = useState<PublicSettings>(defaults)
   const [open, setOpen] = useState(false), [messages, setMessages] = useState<Message[]>([])
+  const [maximized, setMaximized] = useState(false)
   const [input, setInput] = useState(''), [busy, setBusy] = useState(false), [status, setStatus] = useState('')
   const [dismissed, setDismissed] = useState(''), [recordLabel, setRecordLabel] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null), endRef = useRef<HTMLDivElement>(null), buttonRef = useRef<HTMLButtonElement>(null)
@@ -94,13 +96,13 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const visible = Boolean(user && settings.enabled && settings.showFloatingButton)
   return <>{children}{visible && <div className="assistant-root">
     {!open && <button ref={buttonRef} className="assistant-launch" aria-label={`Open ${settings.assistantName}`} onClick={() => setOpen(true)}><span>✦</span> Ask Assistant</button>}
-    {open && <aside className="assistant-panel" role="dialog" aria-modal="false" aria-label={settings.assistantName} onKeyDown={event => { if (event.key === 'Escape') close() }}>
-      <header className="assistant-header"><div className="assistant-avatar">✦</div><div><strong>{settings.assistantName}</strong><span>{settings.organizationName || 'Your Payload workspace'}</span></div><button title="New conversation" aria-label="New conversation" disabled={busy} onClick={() => setMessages([])}>＋</button><button aria-label="Close assistant" onClick={close}>×</button></header>
+    {open && <aside className={`assistant-panel${maximized ? ' assistant-panel--maximized' : ''}`} role="dialog" aria-modal="false" aria-label={settings.assistantName} onKeyDown={event => { if (event.key === 'Escape') close() }}>
+      <header className="assistant-header"><div className="assistant-avatar">✦</div><div><strong>{settings.assistantName}</strong><span>{settings.organizationName || 'Your Payload workspace'}</span></div><button title="New conversation" aria-label="New conversation" disabled={busy} onClick={() => setMessages([])}>＋</button><button title={maximized ? 'Restore assistant' : 'Maximize assistant'} aria-label={maximized ? 'Restore assistant' : 'Maximize assistant'} onClick={() => setMaximized(value => !value)}>{maximized ? '↘' : '↗'}</button><button aria-label="Close assistant" onClick={close}>×</button></header>
       <div className="assistant-connection"><span /> PAYLOAD WORKSPACE <span className="assistant-tag">AI ASSISTANT</span></div>
       {context && <div className="assistant-context"><span>Context · {recordLabel || collection}{!recordLabel && recordId ? ` #${recordId}` : ''}</span><button aria-label="Remove context" onClick={() => setDismissed(pathname)}>×</button></div>}
       <div className="assistant-body" aria-live="polite" aria-relevant="additions text">
         {!messages.length && <div className="assistant-welcome"><div className="assistant-orb">✦</div><div className="assistant-eyebrow">FIND. ACT. UNDERSTAND.</div><h2>{settings.welcomeMessage}</h2><p>Explore your Payload data and prepare changes safely.</p><div className="assistant-quick">{quickActions.map(([icon, label, prompt]) => <button key={label} onClick={() => send(prompt)}><span>{icon}</span>{label}<b>↗</b></button>)}</div></div>}
-        {messages.map((message, index) => <article className={`assistant-message assistant-${message.role}`} key={index}>{message.content && <p>{message.content}</p>}{message.cards?.map((data, cardIndex) => <RichCard key={cardIndex} data={data} onResult={nextData => { setMessages(previous => previous.map((item, itemIndex) => itemIndex === index ? { ...item, cards: item.cards?.map((card, currentCardIndex) => currentCardIndex === cardIndex ? nextData : card) } : item)); result(nextData) }} />)}{message.error && <div role="alert" className="assistant-error">{message.error}</div>}</article>)}
+        {messages.map((message, index) => <article className={`assistant-message assistant-${message.role}`} key={index}>{message.content && (message.role === 'assistant' ? <Markdown>{message.content}</Markdown> : <p>{message.content}</p>)}{message.cards?.map((data, cardIndex) => <RichCard key={cardIndex} data={data} onModify={draftId => { setInput(`Modify report ${draftId}: `); inputRef.current?.focus() }} onResult={nextData => { setMessages(previous => previous.map((item, itemIndex) => itemIndex === index ? { ...item, cards: item.cards?.map((card, currentCardIndex) => currentCardIndex === cardIndex ? nextData : card) } : item)); result(nextData) }} />)}{message.error && <div role="alert" className="assistant-error">{message.error}</div>}</article>)}
         {busy && <div className="assistant-loading" role="status"><span className="assistant-pulse" /> {status}</div>}
         <div ref={endRef} />
       </div>

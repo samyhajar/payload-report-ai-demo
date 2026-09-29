@@ -3,12 +3,16 @@ import { calculateKPI, compareMetrics, registrationStats } from '../src/lib/anal
 import { instant, periodSchema, monthPeriod, inPeriod } from '../src/lib/dates'
 import { createEventSchema, createTaskSchema } from '../src/ai/tools/schemas'
 import { propose, decideAction } from '../src/ai/actions'
-import { runCopilot } from '../src/ai/orchestrator'
+import { messageAfterStructuredResult, runCopilot } from '../src/ai/orchestrator'
 import type { ToolContext } from '../src/ai/tools/types'
 import type { AIProvider } from '../src/ai/providers/types'
 import { getAISchemaRegistry, requireCollection } from '../src/ai/schema/registry'
 import { resolveAssistantName } from '../src/ai/settings'
 import { tools } from '../src/ai/tools'
+import { buildKPIReport } from '../src/ai/reports/kpi'
+import { createReportDraft, getReportDraft } from '../src/ai/reports/store'
+import { saveReportDraft } from '../src/ai/reports/save'
+import { availableCollectionOptions, duplicateCollectionSlugs } from '../src/lib/collectionAccess'
 const event = { title:'Workshop',startDate:'2026-10-02T18:00:00+02:00' }
 function mockContext() {
   const action = {id:1,owner:7,nonce:'n',tool:'create_event',arguments:event,status:'pending',expiresAt:new Date(Date.now()+60000).toISOString(),result:null}
@@ -69,6 +73,40 @@ describe('deterministic analytics',()=>{
     const empty=calculateKPI([],[]), filled=calculateKPI([{id:1,capacity:10}],rows)
     expect(compareMetrics(filled,empty).registrations).toEqual({absolute:4,percentage:null})
     expect(compareMetrics(filled,empty).attendanceRate.absolute).toBeNull()
+  })
+})
+describe('report lifecycle and structured responses',()=>{
+  const period={from:'2026-09-01T00:00:00.000Z',to:'2026-10-01T00:00:00.000Z'}
+  const metrics=calculateKPI([{id:1,capacity:10}],[{event:1,status:'attended'}])
+  it('keeps generated reports as owner-bound drafts until explicit save',async()=>{
+    const report=buildKPIReport(period,metrics)
+    const draft=createReportDraft(7,report)
+    expect(()=>getReportDraft(draft.id,8)).toThrow('another user')
+    const create=vi.fn(async ({data}:{data:Record<string,unknown>})=>({id:41,...data}))
+    const ctx={payload:{create},user:{id:7,role:'user'}} as unknown as ToolContext
+    const saved=await saveReportDraft(ctx,draft.id)
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({collection:'ai-reports',overrideAccess:false,user:ctx.user,data:expect.objectContaining({owner:7,status:'saved'})}))
+    expect(saved).toMatchObject({kind:'created',id:41,href:'/admin/collections/ai-reports/41'})
+    expect(()=>getReportDraft(draft.id,7)).toThrow('expired')
+  })
+  it('stores structured metrics and produces a Markdown table',()=>{
+    const report=buildKPIReport(period,metrics)
+    expect(report.metrics.find(metric=>metric.key==='attendanceRate')?.value).toBe(100)
+    expect(report.markdown).toContain('| Attendance rate | 100% |')
+  })
+  it('replaces detailed duplicate prose with compact context',()=>{
+    expect(messageAfterStructuredResult('| Metric | Value |\n| --- | --- |\n| Events | 4 |')).toBe('The structured result is ready below.')
+    expect(messageAfterStructuredResult('I prepared the requested report.')).toBe('I prepared the requested report.')
+  })
+})
+describe('unique AI collection settings',()=>{
+  const options=[{label:'Events',value:'events'},{label:'Tasks',value:'tasks'},{label:'Contacts',value:'contacts'}]
+  it('removes choices used by other rows while retaining the current selection',()=>{
+    expect(availableCollectionOptions(options,['events','tasks'],'events').map(option=>option.value)).toEqual(['events','contacts'])
+    expect(availableCollectionOptions(options,['events'],'tasks').map(option=>option.value)).toEqual(['tasks','contacts'])
+  })
+  it('finds duplicate slugs for server-side validation',()=>{
+    expect(duplicateCollectionSlugs([{collection:'events'},{collection:'tasks'},{collection:'events'}])).toEqual(['events'])
   })
 })
 describe('tool input validation',()=>{

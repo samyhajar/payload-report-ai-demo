@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 import { Contacts } from './Contacts'
 import { CopilotActions } from './CopilotActions'
+import { AIReports } from './AIReports'
 import { Events } from './Events'
 import { Organizations } from './Organizations'
 import { Products } from './Products'
@@ -16,7 +17,8 @@ export const payloadCollections: CollectionConfig[] = [
   Registrations,
   Tasks,
   Products,
+  AIReports,
   CopilotActions,
 ]
 
-export const internalCollectionSlugs = new Set(['users', 'copilot-actions'])
+export const internalCollectionSlugs = new Set(['users', 'ai-reports', 'copilot-actions'])
