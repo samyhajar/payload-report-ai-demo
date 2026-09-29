@@ -4,12 +4,15 @@ import { tools, toolDefinitions } from './tools'
 import type { ToolContext } from './tools/types'
 import { safeError, CopilotError } from './errors'
 import { log } from './log'
+import { getAISchemaRegistry } from './schema/registry'
 export type ChatInput = { messages: { role: 'user' | 'assistant'; content: string }[]; timezone: string; context?: { currentCollection: string; currentRecordId?: string } }
 export type ChatEvent = { type: 'status'; message: string } | { type: 'card'; data: unknown } | { type: 'message'; content: string } | { type: 'error'; message: string }
 const labels: Record<string,string> = { search_contacts: 'Searching contacts…', search_organizations: 'Searching organizations…', search_events: 'Searching events…', get_event: 'Reading event…', registration_statistics: 'Analyzing registrations…', generate_kpi_report: 'Preparing report…', create_event: 'Preparing event proposal…', create_task: 'Preparing task proposal…' }
 export async function runCopilot(input: ChatInput, ctx: ToolContext, provider: AIProvider, emit: (event: ChatEvent) => void, signal?: AbortSignal) {
   const started = Date.now()
-  const messages: ProviderMessage[] = [{ role: 'system', content: systemPrompt(input.timezone,input.context) }, ...input.messages]
+  ctx.registry ??= await getAISchemaRegistry(ctx.payload)
+  if (!ctx.registry.settings.enabled) throw new CopilotError('The AI Assistant is disabled.', 403)
+  const messages: ProviderMessage[] = [{ role: 'system', content: systemPrompt(input.timezone,input.context,ctx.registry) }, ...input.messages]
   log('request', { userId: ctx.user.id, messages: input.messages.length, context: input.context })
   for (let turn = 0; turn < 6; turn++) {
     emit({ type: 'status', message: 'Thinking…' })

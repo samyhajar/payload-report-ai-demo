@@ -7,5 +7,5 @@ function redact(value: unknown, depth = 0): unknown {
   return value
 }
 export function log(event: string, data: Record<string, unknown>) {
-  if (process.env.NODE_ENV !== 'production') console.info('[copilot]', event, JSON.stringify(redact(data)))
+  if (process.env.NODE_ENV !== 'production') console.info('[assistant]', event, JSON.stringify(redact(data)))
 }

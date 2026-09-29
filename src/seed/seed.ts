@@ -23,7 +23,7 @@ try {
     const events=[]
     for(let i=0;i<10;i++){
       const offset=i<3?-1:i<7?0:1,day=3+(i%4)*6
-      events.push(await payload.create({collection:'events',data:{title:['Partner Networking Evening','AI Workshop','Customer Breakfast','Sustainability Forum','Product Roundtable','Community Open House','Leadership Exchange','Design Meetup','Growth Summit','Autumn Reception'][i],description:'A fictional community event for the copilot prototype.',startDate:at(offset,day),endDate:at(offset,day,20),location:['Vienna Hub','Danube Campus','Online'][i%3],capacity:20+i*5,status:Date.parse(at(offset,day))<Date.now()?'completed':'planned',organization:orgs[i].id}}))
+      events.push(await payload.create({collection:'events',data:{title:['Partner Networking Evening','AI Workshop','Customer Breakfast','Sustainability Forum','Product Roundtable','Community Open House','Leadership Exchange','Design Meetup','Growth Summit','Autumn Reception'][i],description:'A fictional community event for the AI Assistant prototype.',startDate:at(offset,day),endDate:at(offset,day,20),location:['Vienna Hub','Danube Campus','Online'][i%3],capacity:20+i*5,status:Date.parse(at(offset,day))<Date.now()?'completed':'planned',organization:orgs[i].id}}))
       for(let j=0;j<8;j++){
         const past=Date.parse(at(offset,day))<Date.now()
         const status = j===0?'cancelled':past?(j===1?'no-show':'attended'):(j<3?'registered':'confirmed')
@@ -32,6 +32,14 @@ try {
     }
     for(let i=0;i<20;i++)await payload.create({collection:'tasks',data:{title:`Follow up with ${contacts[i].firstName} ${contacts[i].lastName}`,description:'Discuss next steps and upcoming events.',dueDate:at(i<6?-1:i<15?0:1,5+i%20,9),status:i<6?'done':i%3===0?'in-progress':'open',priority:i%4===0?'high':'medium',contact:contacts[i].id,organization:orgs[i%8].id,event:events[i%10].id,assignedTo:admin.id}})
     console.info('Seeded 10 organizations, 30 contacts, 10 events, 80 registrations and 20 tasks.')
+  }
+  if(!(await payload.count({collection:'products'})).totalDocs) {
+    for(const product of [
+      {name:'Community Toolkit',description:'Workshop materials for community organizers.',price:49,status:'active' as const},
+      {name:'Event Starter Pack',description:'Reusable supplies for small events.',price:89,status:'active' as const},
+      {name:'Archive Box',description:'A discontinued demonstration product.',price:24,status:'archived' as const},
+    ]) await payload.create({collection:'products',data:product})
+    console.info('Seeded 3 products discovered through the generic AI schema registry.')
   }
   console.info('Admin email: '+email+'. Password is SEED_ADMIN_PASSWORD in .env.')
 } finally { await payload.destroy() }

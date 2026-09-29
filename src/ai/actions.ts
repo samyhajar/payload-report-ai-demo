@@ -3,14 +3,27 @@ import type { PayloadRequest } from 'payload'
 import { CopilotError } from './errors'
 import { access, type ToolContext } from './tools/types'
 import { createEventSchema, createTaskSchema } from './tools/schemas'
-export type WriteName = 'create_event' | 'create_task'
+import type { CollectionSlug } from 'payload'
+import { requireCollection, validateMutationFields } from './schema/registry'
+import { registry } from './tools/types'
+export type WriteName = 'create_event' | 'create_task' | 'create_record' | 'update_record'
 export type Proposal = { kind: 'proposal'; id: number; nonce: string; tool: WriteName; arguments: Record<string, unknown>; expiresAt: string }
 function canWrite(ctx: ToolContext) {
   if (!['admin','manager'].includes(ctx.user.role)) throw new CopilotError("You don't have permission to create CRM records. Ask an administrator for manager access.",403)
 }
 export async function propose(name: WriteName, args: unknown, ctx: ToolContext): Promise<Proposal> {
-  canWrite(ctx)
-  const data = name === 'create_event' ? createEventSchema.parse(args) : createTaskSchema.parse(args)
+  const current = await registry(ctx)
+  let data: Record<string, unknown>
+  if (name === 'create_event') {
+    canWrite(ctx); requireCollection(current, 'events', 'create'); data = createEventSchema.parse(args)
+  } else if (name === 'create_task') {
+    canWrite(ctx); requireCollection(current, 'tasks', 'create'); data = createTaskSchema.parse(args)
+  } else {
+    const input = args as { collection?: unknown; id?: unknown; data?: unknown }
+    if (typeof input.collection !== 'string' || !input.data || typeof input.data !== 'object' || Array.isArray(input.data)) throw new CopilotError('Invalid generic record proposal.')
+    const schema = requireCollection(current, input.collection, name === 'create_record' ? 'create' : 'update')
+    data = { collection: input.collection, ...(name === 'update_record' ? { id: input.id } : {}), data: validateMutationFields(schema, input.data as Record<string, unknown>) }
+  }
   const nonce = randomUUID(), expiresAt = new Date(Date.now()+15*60*1000).toISOString()
   // Privilege elevation is restricted to private workflow metadata, never CRM records.
   const record = await ctx.payload.create({ collection: 'copilot-actions', overrideAccess: true, data: { owner: ctx.user.id, tool: name, arguments: data, nonce, expiresAt, status: 'pending' } })
@@ -51,11 +64,24 @@ export async function decideAction(input: { id: number; nonce: string; decision:
 // Not exported: the authenticated confirmation endpoint is the sole entry to CRM writes.
 async function executeConfirmed(name: WriteName, input: unknown, actionId: string, ctx: ToolContext) {
   if (name === 'create_event') {
+    requireCollection(await registry(ctx), 'events', 'create')
     const { organizationId, ...data } = createEventSchema.parse(input)
     if (organizationId) await ctx.payload.findByID({ collection: 'organizations', id: organizationId, ...access(ctx) })
     const record = await ctx.payload.create({ collection: 'events', data: { ...data, organization: organizationId ? Number(organizationId) : undefined, status: 'planned', aiActionId: actionId }, ...access(ctx) })
     return { kind: 'created', title: record.title, id: record.id, href: `/admin/collections/events/${record.id}`, message: 'Event created successfully.' }
   }
+  if (name === 'create_record' || name === 'update_record') {
+    const proposal = input as { collection: string; id?: string | number; data: Record<string, unknown> }
+    const schema = requireCollection(await registry(ctx), proposal.collection, name === 'create_record' ? 'create' : 'update')
+    const data = validateMutationFields(schema, proposal.data)
+    const collection = proposal.collection as CollectionSlug
+    const record = name === 'create_record'
+      ? await ctx.payload.create({ collection, data: data as never, ...access(ctx) })
+      : await ctx.payload.update({ collection, id: proposal.id!, data: data as never, ...access(ctx) })
+    const titleField = schema.titleField || schema.fields.find(field => ['name', 'title'].includes(field.name))?.name
+    return { kind: 'created', title: titleField ? String((record as unknown as Record<string, unknown>)[titleField] ?? record.id) : `${schema.label} #${record.id}`, id: record.id, href: `/admin/collections/${collection}/${record.id}`, message: name === 'create_record' ? 'Record created successfully.' : 'Record updated successfully.' }
+  }
+  requireCollection(await registry(ctx), 'tasks', 'create')
   const { contactId, organizationId, eventId, ...data } = createTaskSchema.parse(input)
   if (contactId) await ctx.payload.findByID({ collection: 'contacts', id: contactId, ...access(ctx) })
   if (organizationId) await ctx.payload.findByID({ collection: 'organizations', id: organizationId, ...access(ctx) })

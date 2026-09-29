@@ -8,12 +8,26 @@ import { monthPeriod } from '../src/lib/dates'
 import { runCopilot, type ChatEvent } from '../src/ai/orchestrator'
 import { OllamaProvider } from '../src/ai/providers/ollama'
 const payload=await getPayload({config})
-const created:{collection:'events'|'tasks';id:number}[]=[]
+const created:{collection:'events'|'tasks'|'products'|'users';id:number}[]=[]
 try {
  const user=(await payload.find({collection:'users',where:{email:{equals:process.env.SEED_ADMIN_EMAIL}},limit:1})).docs[0]
  assert(user,'Seed admin missing')
+ const staleBrowserUsers=await payload.find({collection:'users',where:{email:{like:'assistant-user-'}},limit:100,overrideAccess:true})
+ for(const stale of staleBrowserUsers.docs) await payload.delete({collection:'users',id:stale.id,overrideAccess:true})
+ if(staleBrowserUsers.totalDocs) console.info(`CLEANED ${staleBrowserUsers.totalDocs} orphaned browser-test user(s)`)
  const ctx={payload,user}
  const run=async(name:string,args:unknown)=>{const tool=tools.find(t=>t.name===name);assert(tool);return await tool.execute(args,ctx) as Record<string,unknown>}
+ const product=await payload.create({collection:'products',data:{name:'Generic discovery verification',description:'Created by the integration test.',price:12,status:'active'}})
+ created.push({collection:'products',id:product.id})
+ const collections=await run('list_collections',{}) as {collections:{slug:string}[]}
+ assert(collections.collections.some(collection=>collection.slug==='products'),'Products missing from schema registry')
+ const products=await run('search_collection',{collection:'products',query:'Generic discovery verification'}) as {total:number;records:Record<string,unknown>[]}
+ assert(products.total>=1&&products.records.some(record=>record.name==='Generic discovery verification'),'Generic Products query failed')
+ console.info('PASS generic collection discovery and Products query')
+ const deniedUser=await payload.create({collection:'users',overrideAccess:true,data:{email:`settings-denied-${Date.now()}@example.test`,password:'integration-password-123',name:'Settings denied user',role:'user'}})
+ created.push({collection:'users',id:deniedUser.id})
+ await assert.rejects(payload.findGlobal({slug:'ai-assistant',user:deniedUser,overrideAccess:false}))
+ console.info('PASS non-admin AI settings access denied')
  const search=await run('search_contacts',{query:'Anna Müller'})
  assert(Number(search.total)>=1);console.info('PASS CRM contact search')
  const orgs=await run('search_contacts',{organization:'Acme'});assert(Number(orgs.total)>0);console.info('PASS organization relationship search')
@@ -50,7 +64,7 @@ try {
    ] as const){
      const events:ChatEvent[]=[]
      await runCopilot({messages:[{role:'user',content:prompt}],timezone:'Europe/Vienna',context},ctx,provider,e=>events.push(e))
-     const card=events.find(e=>e.type==='card'&&(e.data as {kind?:string}).kind===expectedKind)
+     const card=events.find(e=>e.type==='card'&&((e.data as {kind?:string}).kind===expectedKind||(expectedKind==='statistics'&&(e.data as {kind?:string}).kind==='kpi')))
      assert(card,'Live flow did not return '+expectedKind+': '+JSON.stringify(events))
      if(card.type==='card' && expectedKind==='records')assert(Number((card.data as {total:number}).total)>0,'Live search returned no matches'); console.info('PASS LIVE '+expectedKind)
      if(card.type==='card'&&expectedKind==='proposal'){

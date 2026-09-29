@@ -1,11 +1,12 @@
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { CopilotError, safeError } from './errors'
-export async function authenticatedContext(request: Request) {
+import type { ToolContext } from './tools/types'
+export async function authenticatedContext(request: Request): Promise<ToolContext> {
   if (request.headers.get('origin') !== new URL(request.url).origin) throw new CopilotError('This request must come from the CRM admin.',403)
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: request.headers })
-  if (!user) throw new CopilotError('Please sign in to use the copilot.',401)
+  if (!user) throw new CopilotError('Please sign in to use the AI Assistant.',401)
   return { payload, user }
 }
 export async function readBody(request: Request) {

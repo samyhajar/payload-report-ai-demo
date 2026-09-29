@@ -73,6 +73,7 @@ export interface Config {
     events: Event;
     registrations: Registration;
     tasks: Task;
+    products: Product;
     'copilot-actions': CopilotAction;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -87,6 +88,7 @@ export interface Config {
     events: EventsSelect<false> | EventsSelect<true>;
     registrations: RegistrationsSelect<false> | RegistrationsSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
+    products: ProductsSelect<false> | ProductsSelect<true>;
     'copilot-actions': CopilotActionsSelect<false> | CopilotActionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -97,8 +99,12 @@ export interface Config {
     defaultIDType: number;
   };
   fallbackLocale: null;
-  globals: {};
-  globalsSelect: {};
+  globals: {
+    'ai-assistant': AiAssistant;
+  };
+  globalsSelect: {
+    'ai-assistant': AiAssistantSelect<false> | AiAssistantSelect<true>;
+  };
   locale: null;
   widgets: {
     collections: CollectionsWidget;
@@ -242,13 +248,26 @@ export interface Task {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "products".
+ */
+export interface Product {
+  id: number;
+  name: string;
+  description?: string | null;
+  price: number;
+  status: 'draft' | 'active' | 'archived';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "copilot-actions".
  */
 export interface CopilotAction {
   id: number;
   nonce: string;
   owner: number | User;
-  tool: 'create_event' | 'create_task';
+  tool: 'create_event' | 'create_task' | 'create_record' | 'update_record';
   arguments:
     | {
         [k: string]: unknown;
@@ -319,6 +338,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'tasks';
         value: number | Task;
+      } | null)
+    | ({
+        relationTo: 'products';
+        value: number | Product;
       } | null)
     | ({
         relationTo: 'copilot-actions';
@@ -473,6 +496,18 @@ export interface TasksSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "products_select".
+ */
+export interface ProductsSelect<T extends boolean = true> {
+  name?: T;
+  description?: T;
+  price?: T;
+  status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "copilot-actions_select".
  */
 export interface CopilotActionsSelect<T extends boolean = true> {
@@ -525,6 +560,91 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * Configure the embedded assistant, provider, and its additional data-access restrictions.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-assistant".
+ */
+export interface AiAssistant {
+  id: number;
+  enabled?: boolean | null;
+  /**
+   * Optional. Overrides the organization-based name.
+   */
+  assistantName?: string | null;
+  organizationName?: string | null;
+  showFloatingButton?: boolean | null;
+  welcomeMessage?: string | null;
+  /**
+   * Provider-neutral configuration; more providers can be registered later.
+   */
+  provider: 'ollama';
+  model?: string | null;
+  baseURL?: string | null;
+  /**
+   * Write-only in the Admin UI. Leave blank to use OLLAMA_API_KEY from the server environment.
+   */
+  apiKey?: string | null;
+  /**
+   * AI permissions only restrict access. Payload user permissions are always enforced as well.
+   */
+  collectionAccess?:
+    | {
+        collection:
+          | 'users'
+          | 'organizations'
+          | 'contacts'
+          | 'events'
+          | 'registrations'
+          | 'tasks'
+          | 'products'
+          | 'copilot-actions';
+        enabled?: boolean | null;
+        read?: boolean | null;
+        create?: boolean | null;
+        update?: boolean | null;
+        delete?: boolean | null;
+        /**
+         * Optional comma-separated allowlist. Empty uses safe discovered fields; hidden and sensitive-looking fields are always excluded.
+         */
+        exposedFields?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ai-assistant_select".
+ */
+export interface AiAssistantSelect<T extends boolean = true> {
+  enabled?: T;
+  assistantName?: T;
+  organizationName?: T;
+  showFloatingButton?: T;
+  welcomeMessage?: T;
+  provider?: T;
+  model?: T;
+  baseURL?: T;
+  apiKey?: T;
+  collectionAccess?:
+    | T
+    | {
+        collection?: T;
+        enabled?: T;
+        read?: T;
+        create?: T;
+        update?: T;
+        delete?: T;
+        exposedFields?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

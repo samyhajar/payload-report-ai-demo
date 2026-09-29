@@ -6,14 +6,46 @@ import { propose, decideAction } from '../src/ai/actions'
 import { runCopilot } from '../src/ai/orchestrator'
 import type { ToolContext } from '../src/ai/tools/types'
 import type { AIProvider } from '../src/ai/providers/types'
+import { getAISchemaRegistry, requireCollection } from '../src/ai/schema/registry'
+import { resolveAssistantName } from '../src/ai/settings'
+import { tools } from '../src/ai/tools'
 const event = { title:'Workshop',startDate:'2026-10-02T18:00:00+02:00' }
 function mockContext() {
   const action = {id:1,owner:7,nonce:'n',tool:'create_event',arguments:event,status:'pending',expiresAt:new Date(Date.now()+60000).toISOString(),result:null}
   const create = vi.fn(async (args: { collection: string }) => args.collection==='copilot-actions' ? action : { id:22,title:'Workshop' })
   const update = vi.fn(async ({data}:{data:object})=>{Object.assign(action,data);return action})
   const payload = { create,update,findByID:vi.fn(async()=>action),db:{beginTransaction:vi.fn(async()=> 'tx'),commitTransaction:vi.fn(),rollbackTransaction:vi.fn()} }
-  return { ctx:{payload,user:{id:7,role:'manager'}} as unknown as ToolContext, payload, action }
+  const settings = { enabled:true, assistantName:'AI Assistant', organizationName:'', showFloatingButton:true, welcomeMessage:'How can I help you?', provider:{id:'ollama',model:'test',baseURL:'http://localhost'}, access:new Map() }
+  const schema = (slug:string) => ({slug,label:slug,titleField:'title',fields:[{name:'title',type:'text'}],capabilities:{read:true,create:true,update:true,delete:false}})
+  return { ctx:{payload,user:{id:7,role:'manager'},registry:{settings,collections:[schema('events'),schema('tasks')]}} as unknown as ToolContext, payload, action }
 }
+describe('assistant settings and schema discovery',()=>{
+  it('resolves the configured name with the documented fallback order',()=>{
+    expect(resolveAssistantName({assistantName:'Atlas',organizationName:'Acme'})).toBe('Atlas')
+    expect(resolveAssistantName({organizationName:'Acme'})).toBe('Acme Assistant')
+    expect(resolveAssistantName({})).toBe('AI Assistant')
+  })
+  it('discovers arbitrary collections, filters sensitive fields, and enforces AI capabilities',async()=>{
+    const fakePayload={
+      config:{collections:[{slug:'products',labels:{plural:'Products'},admin:{useAsTitle:'name'},fields:[{name:'name',type:'text'},{name:'price',type:'number'},{name:'salary',type:'number'},{name:'privateMetadata',type:'json'}]}]},
+      findGlobal:vi.fn(async()=>({enabled:true,collectionAccess:[{collection:'products',enabled:true,read:true,create:false,update:false,delete:false}]})),
+    }
+    const registry=await getAISchemaRegistry(fakePayload as never)
+    expect(registry.collections[0]).toMatchObject({slug:'products',titleField:'name',capabilities:{read:true,create:false,update:false,delete:false}})
+    expect(registry.collections[0].fields.map(field=>field.name)).toEqual(['name','price'])
+    expect(()=>requireCollection(registry,'products','read')).not.toThrow()
+    expect(()=>requireCollection(registry,'products','update')).toThrow('not enabled')
+  })
+  it('generic collection reads retain authenticated Payload access enforcement',async()=>{
+    const find=vi.fn(async()=>({totalDocs:1,docs:[{id:4,name:'Desk',price:99,privateMetadata:'hidden'}]}))
+    const settings={enabled:true,assistantName:'AI Assistant',organizationName:'',showFloatingButton:true,welcomeMessage:'Hi',provider:{id:'ollama',model:'test',baseURL:'http://localhost'},access:new Map()}
+    const ctx={payload:{find},user:{id:7,role:'user'},registry:{settings,collections:[{slug:'products',label:'Products',titleField:'name',fields:[{name:'name',type:'text'},{name:'price',type:'number'}],capabilities:{read:true,create:false,update:false,delete:false}}]}} as unknown as ToolContext
+    const tool=tools.find(item=>item.name==='search_collection')!
+    const result=await tool.execute({collection:'products'},ctx) as {records:Record<string,unknown>[]}
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({collection:'products',overrideAccess:false,user:ctx.user,depth:0}))
+    expect(result.records[0]).toEqual({id:4,name:'Desk',price:99})
+  })
+})
 describe('explicit date boundaries',()=>{
   it('accepts timezone offsets and rejects ambiguous or impossible dates',()=>{
     expect(instant.safeParse(event.startDate).success).toBe(true)

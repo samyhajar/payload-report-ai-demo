@@ -1,4 +1,4 @@
-# Payload AI Copilot
+# Payload AI Assistant
 
 A working CRM prototype with an AI assistant embedded throughout Payload's admin. Find contacts, inspect event registrations, prepare events and tasks, and generate deterministic KPI reports using natural language.
 
@@ -35,7 +35,7 @@ PostgreSQL runs in Docker; Next.js/Payload runs directly on the host. The databa
 
 ## Try it
 
-Open **Ask Copilot** in the bottom-right corner.
+Open **Ask Assistant** in the bottom-right corner.
 
 - “Find Anna Müller.”
 - “Find contacts from Acme.”
@@ -53,8 +53,10 @@ The context chip follows the current collection/record and can be removed. Conve
 ## Architecture
 
 ```text
-Payload admin provider / drawer
+Payload admin provider / native-themed drawer
     → authenticated Next.js API, streamed status and result cards
+    → AI Assistant Global (general, provider, collection/field access)
+    → normalized schema registry from Payload config
     → provider-independent AI orchestration
     → Ollama Cloud tool selection
     → Zod-validated, permission-aware tools
@@ -66,8 +68,10 @@ UI confirmation → owner + nonce + expiry + permission checks
     → database transaction → CRM create + proposal completion
 ```
 
-- `src/collections/`: six CRM collections plus private copilot action metadata.
+- `src/collections/`: CRM and demo collections plus private assistant action metadata.
 - `src/ai/providers/`: provider interface and Ollama adapter.
+- `src/ai/schema/registry.ts`: sanitized collection discovery, field visibility, and AI capability registry.
+- `src/ai/settings.ts`, `src/globals/AISettings.ts`: runtime settings and the admin-only Plugins → AI Assistant Global.
 - `src/ai/prompts/system.ts`: clock/timezone/context-aware system prompt.
 - `src/ai/tools/`: typed tool schemas, read services, and write proposal tools.
 - `src/ai/actions.ts`: confirmation boundary and atomic write execution.
@@ -90,6 +94,10 @@ Payload 3.90.2 and Next.js 16.3.6 were checked against the published peer depend
 | generate_kpi_report | Event-cohort metrics with optional comparison period |
 | create_event | Stores a proposal; no CRM mutation |
 | create_task | Stores a proposal; no CRM mutation |
+| list_collections | Lists the normalized collections and operations available to the AI |
+| search_collection | Searches any discovered, AI-enabled collection using visible fields |
+| get_record | Reads a current or explicit record from any discovered collection |
+| create_record / update_record | Generic validated proposals; write only after UI confirmation |
 
 Read tools execute immediately. There is no model-accessible confirmation tool, arbitrary SQL executor, or unrestricted query tool.
 
@@ -117,7 +125,9 @@ The model explains these computed values; it never supplies the calculations.
 
 ## Security model
 
-Authenticated users can read CRM data. Admins and managers can create/update CRM records. Only admins delete records or manage users' roles; a user may edit their own profile but cannot elevate their role.
+Authenticated users can read permitted Payload data. Admins and managers can create/update demo records. Only admins delete records, manage users' roles, or manage Plugins → AI Assistant settings; a user may edit their own profile but cannot elevate their role.
+
+AI access is always an additional restriction: the collection operation must be enabled in AI Assistant settings and Payload must independently authorize the authenticated user with `overrideAccess: false`. The registry exposes only normalized fields, strips hidden and sensitive-looking fields, and applies an optional administrator allowlist. Provider credentials are write-only in Admin/API responses and are never returned by `/api/ai/settings`.
 
 Every business Local API call supplies the authenticated user with `overrideAccess: false`. Narrow access overrides exist only for private proposal metadata and the explicitly privileged local seed/test scripts. The private collection is inaccessible through normal REST/GraphQL operations.
 

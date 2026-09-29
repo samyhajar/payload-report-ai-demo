@@ -6,7 +6,7 @@ export const CopilotActions: CollectionConfig = {
   fields: [
     { name: 'nonce', type: 'text', required: true, unique: true },
     { name: 'owner', type: 'relationship', relationTo: 'users', required: true },
-    { name: 'tool', type: 'select', required: true, options: ['create_event','create_task'] },
+    { name: 'tool', type: 'select', required: true, options: ['create_event','create_task','create_record','update_record'] },
     { name: 'arguments', type: 'json', required: true },
     { name: 'expiresAt', type: 'date', required: true },
     { name: 'status', type: 'select', required: true, defaultValue: 'pending', options: ['pending','completed','cancelled'] },
